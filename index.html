@@ -1,842 +1,765 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HOLLOW</title>
 <style>
   html, body {
-    margin: 0; height: 100%; overflow: hidden; background: #2a1e40;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    -webkit-user-select: none; user-select: none;
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #141c26;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+    user-select: none;
+    -webkit-user-select: none;
   }
   canvas { display: block; width: 100%; height: 100%; }
-
   #hud {
-    position: fixed; inset: 0 0 auto 0; display: flex; justify-content: space-between;
-    padding: 14px 18px; pointer-events: none; color: #0f2029;
-    font-size: 13px; font-weight: 700; letter-spacing: .14em;
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 14px 18px;
+    pointer-events: none;
+    color: #cfe3ea;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    display: flex;
+    justify-content: space-between;
   }
-  #hud .chip {
-    background: rgba(255,255,255,.66); padding: 8px 13px; border-radius: 9px;
-    box-shadow: 0 1px 0 rgba(0,0,0,.10), inset 0 0 0 1px rgba(255,255,255,.5);
+  #stats div { margin-bottom: 4px; }
+  #hint {
+    position: fixed; left: 50%; bottom: 96px;
+    transform: translateX(-50%);
+    color: #8aa4b1; font-size: 12px; letter-spacing: 0.08em;
+    pointer-events: none; text-align: center; line-height: 1.6;
   }
-
-  #crosshair {
-    position: fixed; left: 50%; top: 50%; width: 18px; height: 18px;
-    transform: translate(-50%, -50%); pointer-events: none; opacity: .9;
-  }
-  #crosshair::before, #crosshair::after {
-    content: ""; position: absolute; background: #fff;
-    box-shadow: 0 0 0 1px rgba(0,0,0,.55);
-  }
-  #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; }
-  #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; margin-top: -1px; }
-
-  #bar {
-    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
-    display: flex; gap: 8px; pointer-events: none;
+  #hotbar {
+    position: fixed; left: 50%; bottom: 18px;
+    transform: translateX(-50%);
+    display: flex; gap: 6px; pointer-events: none;
   }
   .slot {
-    width: 62px; padding: 8px 0 6px; border-radius: 10px; text-align: center;
-    background: rgba(255,255,255,.42); box-shadow: inset 0 0 0 2px rgba(0,0,0,.10);
-    color: #0f2029; font-size: 10px; font-weight: 700; letter-spacing: .08em;
+    width: 48px; height: 48px;
+    border: 1px solid rgba(207,227,234,.22);
+    border-radius: 6px;
+    background: rgba(10,16,22,.55);
+    position: relative;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 3px;
+    font-size: 10px; color: #cfe3ea;
   }
-  .slot .swatch {
-    width: 30px; height: 30px; margin: 0 auto 5px; border-radius: 6px;
-    box-shadow: inset 0 0 0 2px rgba(0,0,0,.22);
+  .slot .sw {
+    position: absolute; left: 6px; right: 6px; top: 6px; bottom: 15px;
+    border-radius: 3px;
   }
-  .slot.on { background: rgba(255,255,255,.9); box-shadow: inset 0 0 0 3px #1b4d68; }
-
-  #hint {
-    position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
-    padding: 7px 14px; border-radius: 8px; pointer-events: none;
-    max-width: min(92vw, 560px); text-align: center; line-height: 1.7;
-    background: rgba(255,255,255,.55); color: #0f2029;
-    font-size: 10px; font-weight: 700; letter-spacing: .14em;
+  .slot.sel {
+    border-color: #9fe8d2;
+    box-shadow: 0 0 0 1px rgba(159,232,210,.55) inset;
   }
-  #hint.off { display: none; }
+  .slot .k { opacity: .7; }
+  #cross {
+    position: fixed; left: 50%; top: 50%;
+    width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    pointer-events: none;
+  }
+  #cross:before, #cross:after { content: ""; position: absolute; background: rgba(207,227,234,.75); }
+  #cross:before { left: 5px; top: 0; width: 2px; height: 12px; }
+  #cross:after { top: 5px; left: 0; height: 2px; width: 12px; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-
 <div id="hud">
-  <div class="chip" id="mass">WORLD MASS 100.00%</div>
-  <div class="chip" id="hand">IN HAND 0</div>
+  <div id="stats">
+    <div id="mass">WORLD MASS 100.00%</div>
+    <div id="hand">IN HAND 0</div>
+  </div>
 </div>
-<div id="crosshair"></div>
-<div id="bar"></div>
-
-<div id="hint">CLICK FOR MOUSE LOOK &middot; WASD &middot; SPACE &middot; LMB MINE &middot; RMB PLACE &middot; 1&ndash;5 BLOCK</div>
-
+<div id="hint">click to look · WASD move · space jump · LMB dig · RMB place · 1-5 select</div>
+<div id="hotbar"></div>
+<div id="cross"></div>
 <script>
-"use strict";
-/* ==================================================================== *
- *  Voxel World - hand written WebGL, no libraries, works offline.
- * ==================================================================== */
+(function () {
+  "use strict";
 
-/* ---------------------------- world data ---------------------------- */
-var W = 32, D = 32, H = 16;
-var WATER_TOP = 5;                       // water fills y = 0 .. WATER_TOP-1
-var AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, WOOD = 4, LEAVES = 5, SAND = 6, WATER = 7, GLASS = 8;
-var PICKABLE = [GRASS, DIRT, STONE, WOOD, GLASS];
-var PICK_NAMES = ['GRASS', 'DIRT', 'STONE', 'WOOD', 'GLASS'];
-var PICK_SWATCH = ['#2f9f92', '#264258', '#4d6480', '#4a5b7d', '#c6e7f0'];
+  var W = 32, H = 16, D = 32;
+  var AIR = 0, GRASS = 1, STONE = 2, SAND = 3, WOOD = 4, WATER_BLOCK = 5;
+  var WATER_LEVEL = 8;
+  var FALL_MS = 320;
+  var MOVE_SPEED = 4.8;
+  var GRAVITY = 22;
+  var JUMP_SPEED = 8.2;
+  var EYE_HEIGHT = 1.62;
+  var PLAYER_RADIUS = 0.3;
+  var PLAYER_HEIGHT = 1.7;
 
-var world = new Uint8Array(W * H * D);
-function at(x, y, z) { return x + z * W + y * W * D; }
+  var COLORS = {
+    1: [0.247, 0.615, 0.518],
+    2: [0.365, 0.420, 0.470],
+    3: [0.663, 0.776, 0.839],
+    4: [0.490, 0.533, 0.580],
+    5: [0.160, 0.380, 0.520]
+  };
+  var NAMES = { 1: "GRASS", 2: "STONE", 3: "SAND", 4: "WOOD", 5: "WATER" };
 
-/* ------------------------- deterministic noise ----------------------- */
-function hash2(x, z, seed) {
-  var h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(seed, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-}
-function smoothstep(t) { return t * t * (3 - 2 * t); }
-function valueNoise(x, z, seed) {
-  var x0 = Math.floor(x), z0 = Math.floor(z);
-  var fx = smoothstep(x - x0), fz = smoothstep(z - z0);
-  var a = hash2(x0, z0, seed), b = hash2(x0 + 1, z0, seed);
-  var c = hash2(x0, z0 + 1, seed), d = hash2(x0 + 1, z0 + 1, seed);
-  return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
-}
-function fbm(x, z) {
-  return valueNoise(x * 0.105, z * 0.105, 11) * 0.60
-       + valueNoise(x * 0.225, z * 0.225, 29) * 0.28
-       + valueNoise(x * 0.470, z * 0.470, 47) * 0.12;
-}
-// height = number of solid blocks in the column (top solid block sits at h-1)
-function heightAt(x, z) {
-  var n = fbm(x + 0.5, z + 0.5);
-  var h = Math.round(3 + Math.pow(n, 1.35) * 9);
-  return Math.max(3, Math.min(H - 3, h));
-}
+  var grid = new Uint8Array(W * H * D);
 
-/* --------------------------- generate world -------------------------- */
-(function generate() {
-  var x, y, z, h, t;
-  for (z = 0; z < D; z++) {
-    for (x = 0; x < W; x++) {
-      h = heightAt(x, z);
-      for (y = 0; y < h; y++) {
-        if (y === h - 1) t = (h - 1 <= WATER_TOP ? SAND : GRASS);
-        else if (y >= h - 4) t = DIRT;
-        else t = STONE;
-        world[at(x, y, z)] = t;
-      }
-      for (y = h; y < WATER_TOP; y++) world[at(x, y, z)] = WATER;
-    }
+  function IDX(x, y, z) { return x + W * (z + D * y); }
+  function inBounds(x, y, z) { return x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D; }
+  function getBlock(x, y, z) { return inBounds(x, y, z) ? grid[IDX(x, y, z)] : AIR; }
+  function setBlock(x, y, z, t) { if (inBounds(x, y, z)) grid[IDX(x, y, z)] = t; }
+  function isSolidType(t) { return t !== AIR && t !== WATER_BLOCK; }
+
+  function heightAt(x, z) {
+    var v = 2.1 * Math.sin(x * 0.34) * Math.cos(z * 0.27)
+          + 1.3 * Math.sin((x + z) * 0.16)
+          + 0.9 * Math.cos(x * 0.11 - z * 0.21);
+    return Math.max(3, Math.min(12, Math.round(8 + v)));
   }
 
-  var trees = 0, attempt, trunk, cy, dx, dy, dz, d2, bx, by, bz;
-  var rnd = (function (s) { return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })(20261128);
-  for (attempt = 0; attempt < 400 && trees < 7; attempt++) {
-    x = 3 + Math.floor(rnd() * (W - 6));
-    z = 3 + Math.floor(rnd() * (D - 6));
-    h = heightAt(x, z);
-    if (h - 1 < WATER_TOP + 1) continue;
-    if (world[at(x, h - 1, z)] !== GRASS) continue;
-    if (world[at(x, h, z)] !== AIR) continue;
-    trunk = 3 + Math.floor(rnd() * 2);
-    if (h + trunk + 2 > H) continue;
-    for (y = 0; y < trunk; y++) world[at(x, h + y, z)] = WOOD;
-    cy = h + trunk;
-    for (dy = -2; dy <= 1; dy++) {
-      for (dz = -2; dz <= 2; dz++) {
-        for (dx = -2; dx <= 2; dx++) {
-          d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > 6.5) continue;
-          if (dx === 0 && dz === 0 && dy <= 0) continue;
-          bx = x + dx; by = cy + dy; bz = z + dz;
-          if (bx < 0 || bx >= W || bz < 0 || bz >= D || by < 0 || by >= H) continue;
-          if (world[at(bx, by, bz)] === AIR) world[at(bx, by, bz)] = LEAVES;
+  function generateWorld() {
+    for (var z = 0; z < D; z++) {
+      for (var x = 0; x < W; x++) {
+        var h = heightAt(x, z);
+        for (var y = 0; y < h; y++) {
+          var t = STONE;
+          if (y === h - 1) t = (h <= WATER_LEVEL + 1) ? SAND : GRASS;
+          grid[IDX(x, y, z)] = t;
         }
-      }
-    }
-    trees++;
-  }
-})();
-
-/* ------------------------------ palette ------------------------------ */
-var PAL = {};
-PAL[GRASS]  = { top: 0x2f9f92, side: 0x245f63, sideTop: 0x39b8a5, bottom: 0x1d4a52 };
-PAL[DIRT]   = { top: 0x2f5570, side: 0x264258, bottom: 0x1f3547 };
-PAL[STONE]  = { top: 0x5f7a97, side: 0x4d6480, bottom: 0x415673 };
-PAL[WOOD]   = { top: 0x7d8fae, side: 0x4a5b7d, bottom: 0x3d4c6a };
-PAL[LEAVES] = { top: 0x2c7f8f, side: 0x246a7c, bottom: 0x1d5567 };
-PAL[SAND]   = { top: 0x74a6ba, side: 0x6a9aad, bottom: 0x5f8b9e };
-PAL[GLASS]  = { top: 0xd8f3f8, side: 0xc6e7f0, bottom: 0xb9dae5 };
-
-// face = normal n, corner p, edges u and v (cross(u,v) === n, so winding is CCW outside)
-var FACES = [
-  { n: [ 1, 0, 0], p: [1, 0, 1], u: [ 0, 0, -1], v: [0, 1, 0], shade: 0.86, kind: 'side'   },
-  { n: [-1, 0, 0], p: [0, 0, 0], u: [ 0, 0,  1], v: [0, 1, 0], shade: 0.86, kind: 'side'   },
-  { n: [ 0, 1, 0], p: [0, 1, 1], u: [ 1, 0,  0], v: [0, 0, -1], shade: 1.00, kind: 'top'   },
-  { n: [ 0,-1, 0], p: [0, 0, 0], u: [ 1, 0,  0], v: [0, 0,  1], shade: 0.56, kind: 'bottom' },
-  { n: [ 0, 0, 1], p: [0, 0, 1], u: [ 1, 0,  0], v: [0, 1, 0], shade: 0.75, kind: 'side'   },
-  { n: [ 0, 0,-1], p: [1, 0, 0], u: [-1, 0,  0], v: [0, 1, 0], shade: 0.75, kind: 'side'   }
-];
-function faceColorHex(pal, kind, vertIndex) {
-  if (kind === 'top') return pal.top;
-  if (kind === 'bottom') return pal.bottom;
-  if (pal.sideTop && vertIndex >= 2) return pal.sideTop;   // grass fringe
-  return pal.side;
-}
-
-/* ------------------------------ WebGL ------------------------------- */
-var canvas = document.getElementById('c');
-var gl = canvas.getContext('webgl', { antialias: true, alpha: false })
-      || canvas.getContext('experimental-webgl', { antialias: true, alpha: false });
-if (!gl) {
-  document.body.innerHTML = '<p style="padding:30px;font:14px monospace">This browser has no WebGL, so the voxel world cannot be drawn.</p>';
-  throw new Error('no webgl');
-}
-
-var VERT = [
-  'attribute vec3 aPos;',
-  'attribute vec3 aCol;',
-  'attribute vec2 aUV;',
-  'uniform mat4 uMVP;',
-  'uniform vec3 uEye;',
-  'varying vec3 vCol;',
-  'varying vec2 vUV;',
-  'varying float vDist;',
-  'void main(){',
-  '  vCol = aCol;',
-  '  vUV = aUV;',
-  '  vDist = length(aPos - uEye);',
-  '  gl_Position = uMVP * vec4(aPos, 1.0);',
-  '}'
-].join('\n');
-
-// flat colours + a thin bright rim on every block face, then distance fog.
-// With derivatives the rim keeps a constant on-screen width, so it stays a
-// hairline on a block under your nose and on one at the far edge of the fog.
-var DERIV = gl.getExtension('OES_standard_derivatives');
-function fragSource(withDeriv) {
-  return [
-    withDeriv ? '#extension GL_OES_standard_derivatives : enable' : '',
-    'precision mediump float;',
-    'varying vec3 vCol;',
-    'varying vec2 vUV;',
-    'varying float vDist;',
-    'uniform vec3 uFog;',
-    'uniform float uFogNear;',
-    'uniform float uFogFar;',
-    'uniform float uAlpha;',
-    'const vec3 EDGE = vec3(0.72, 0.98, 0.96);',
-    'void main(){',
-    '  float e = min(min(vUV.x, 1.0 - vUV.x), min(vUV.y, 1.0 - vUV.y));',
-    withDeriv ? '  float w = (fwidth(vUV.x) + fwidth(vUV.y)) * 1.15 + 0.0012;' : '  float w = 0.016;',
-    '  float rim = 1.0 - smoothstep(0.0, w, e);',
-    '  vec3 base = mix(vCol, EDGE, rim * 0.40);',
-    '  float f = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);',
-    '  gl_FragColor = vec4(mix(base, uFog, f), uAlpha);',
-    '}'
-  ].join('\n');
-}
-
-function compile(type, src) {
-  var s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-  return s;
-}
-var fragShader;
-try {
-  fragShader = compile(gl.FRAGMENT_SHADER, fragSource(!!DERIV));
-} catch (err) {
-  fragShader = compile(gl.FRAGMENT_SHADER, fragSource(false));
-}
-var program = gl.createProgram();
-gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
-gl.attachShader(program, fragShader);
-gl.linkProgram(program);
-if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-gl.useProgram(program);
-
-var aPos = gl.getAttribLocation(program, 'aPos');
-var aCol = gl.getAttribLocation(program, 'aCol');
-var aUV = gl.getAttribLocation(program, 'aUV');
-var uMVP = gl.getUniformLocation(program, 'uMVP');
-var uEye = gl.getUniformLocation(program, 'uEye');
-var uFog = gl.getUniformLocation(program, 'uFog');
-var uFogNear = gl.getUniformLocation(program, 'uFogNear');
-var uFogFar = gl.getUniformLocation(program, 'uFogFar');
-var uAlpha = gl.getUniformLocation(program, 'uAlpha');
-
-var FOG = [0.165, 0.118, 0.251];   // dark violet #2a1e40
-gl.clearColor(FOG[0], FOG[1], FOG[2], 1);
-gl.enable(gl.DEPTH_TEST);
-gl.depthFunc(gl.LEQUAL);
-gl.enable(gl.CULL_FACE);
-gl.cullFace(gl.BACK);
-gl.frontFace(gl.CCW);
-gl.uniform3f(uFog, FOG[0], FOG[1], FOG[2]);
-gl.uniform1f(uFogNear, 14.0);
-gl.uniform1f(uFogFar, 58.0);
-
-var solidBuf = gl.createBuffer();
-var fallBuf = gl.createBuffer();
-var glassBuf = gl.createBuffer();
-var waterBuf = gl.createBuffer();
-var lineBuf = gl.createBuffer();
-var solidVerts = 0, glassVerts = 0, waterVerts = 0, lineVerts = 0;
-
-/* ------------------------- geometry building ------------------------ */
-var EPS = 1e-4;
-
-function solidBlock(x, y, z) {
-  if (y < 0) return true;
-  if (y >= H) return false;
-  if (x < 0 || x >= W || z < 0 || z >= D) return true;      // invisible walls + floor
-  var b = world[at(x, y, z)];
-  return b !== AIR && b !== WATER;
-}
-function opaqueForMesh(x, y, z) {
-  if (x < 0 || x >= W || y < 0 || z < 0 || y >= H || z >= D) return false;
-  var b = world[at(x, y, z)];
-  return b !== AIR && b !== WATER && b !== GLASS;
-}
-
-// push one quad as two triangles: (0,1,2) and (0,2,3). Corners run p, p+u, p+u+v, p+v,
-// so the face-local uv of a corner is just its (u,v) step - that drives the bright rim.
-var QUAD_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
-function pushQuad(arr, corners, cols) {
-  var order = [0, 1, 2, 0, 2, 3];
-  for (var i = 0; i < 6; i++) {
-    var k = order[i], c = corners[k], col = cols[k], uv = QUAD_UV[k];
-    arr.push(c[0], c[1], c[2], col[0], col[1], col[2], uv[0], uv[1]);
-  }
-}
-
-function buildSolid() {
-  var arr = [], y, z, x, f, face, t, pal, jitter, k, corners, cols, hex, s;
-  for (y = 0; y < H; y++) {
-    for (z = 0; z < D; z++) {
-      for (x = 0; x < W; x++) {
-        t = world[at(x, y, z)];
-        if (t === AIR || t === WATER || t === GLASS) continue;
-        pal = PAL[t];
-        jitter = 0.93 + hash2(x * 7 + y * 13, z * 3 + y, 5) * 0.14;
-        for (f = 0; f < 6; f++) {
-          face = FACES[f];
-          if (opaqueForMesh(x + face.n[0], y + face.n[1], z + face.n[2])) continue;
-          corners = [];
-          cols = [];
-          for (k = 0; k < 4; k++) {
-            var su = (k === 1 || k === 2) ? 1 : 0;
-            var sv = (k >= 2) ? 1 : 0;
-            corners.push([
-              x + face.p[0] + face.u[0] * su + face.v[0] * sv,
-              y + face.p[1] + face.u[1] * su + face.v[1] * sv,
-              z + face.p[2] + face.u[2] * su + face.v[2] * sv
-            ]);
-            hex = faceColorHex(pal, face.kind, k);
-            s = face.shade * jitter;
-            cols.push([((hex >> 16 & 255) / 255) * s, ((hex >> 8 & 255) / 255) * s, ((hex & 255) / 255) * s]);
-          }
-          pushQuad(arr, corners, cols);
+        for (var wy = h; wy < WATER_LEVEL; wy++) {
+          grid[IDX(x, wy, z)] = WATER_BLOCK;
         }
       }
     }
   }
-  solidVerts = arr.length / 8;
-  return new Float32Array(arr);
-}
 
-// glass and water are see-through, so they are drawn in their own passes
-function buildGlass() {
-  var arr = [], y, z, x, f, face, k, corners, cols, shade, hex, jitter, nx, ny, nz, inside, nb, su, sv;
-  for (y = 0; y < H; y++) {
-    for (z = 0; z < D; z++) {
-      for (x = 0; x < W; x++) {
-        if (world[at(x, y, z)] !== GLASS) continue;
-        jitter = 0.96 + hash2(x * 5 + y * 11, z * 7 + y, 9) * 0.08;
-        for (f = 0; f < 6; f++) {
-          face = FACES[f];
-          nx = x + face.n[0]; ny = y + face.n[1]; nz = z + face.n[2];
-          inside = nx >= 0 && nx < W && ny >= 0 && ny < H && nz >= 0 && nz < D;
-          if (inside) {
-            nb = world[at(nx, ny, nz)];
-            if (nb === GLASS) continue;
-            if (nb !== AIR && nb !== WATER) continue;
+  function countBlocks() {
+    var n = 0;
+    for (var i = 0; i < grid.length; i++) if (grid[i] !== AIR) n++;
+    return n;
+  }
+
+  generateWorld();
+  var initialMass = countBlocks();
+  var hand = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  var selected = 1;
+
+  var canvas = document.getElementById("c");
+  var gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+  if (!gl) {
+    document.body.innerHTML = "<p style='color:#cfe3ea;padding:20px'>WebGL is not available in this browser.</p>";
+    return;
+  }
+
+  var SKY = [0.078, 0.110, 0.150];
+
+  function compile(type, source) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  var VS = [
+    "attribute vec3 aPos;",
+    "attribute vec3 aCol;",
+    "attribute vec2 aUV;",
+    "uniform mat4 uVP;",
+    "uniform vec3 uCam;",
+    "varying vec3 vCol;",
+    "varying vec2 vUV;",
+    "varying float vDist;",
+    "void main() {",
+    "  gl_Position = uVP * vec4(aPos, 1.0);",
+    "  vCol = aCol;",
+    "  vUV = aUV;",
+    "  vDist = length(aPos - uCam);",
+    "}"
+  ].join("\n");
+
+  var FS = [
+    "precision mediump float;",
+    "varying vec3 vCol;",
+    "varying vec2 vUV;",
+    "varying float vDist;",
+    "uniform float uAlpha;",
+    "uniform float uOutline;",
+    "uniform vec3 uFog;",
+    "void main() {",
+    "  vec3 c = vCol;",
+    "  if (uOutline > 0.5) {",
+    "    float e = min(min(vUV.x, 1.0 - vUV.x), min(vUV.y, 1.0 - vUV.y));",
+    "    c *= mix(0.38, 1.0, smoothstep(0.0, 0.045, e));",
+    "  }",
+    "  float f = clamp((vDist - 20.0) / 26.0, 0.0, 1.0);",
+    "  c = mix(c, uFog, f * 0.85);",
+    "  gl_FragColor = vec4(c, uAlpha);",
+    "}"
+  ].join("\n");
+
+  var program = gl.createProgram();
+  gl.attachShader(program, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program));
+  }
+  gl.useProgram(program);
+
+  var aPos = gl.getAttribLocation(program, "aPos");
+  var aCol = gl.getAttribLocation(program, "aCol");
+  var aUV = gl.getAttribLocation(program, "aUV");
+  var uVP = gl.getUniformLocation(program, "uVP");
+  var uCam = gl.getUniformLocation(program, "uCam");
+  var uAlpha = gl.getUniformLocation(program, "uAlpha");
+  var uOutline = gl.getUniformLocation(program, "uOutline");
+  var uFog = gl.getUniformLocation(program, "uFog");
+
+  gl.enableVertexAttribArray(aPos);
+  gl.enableVertexAttribArray(aCol);
+  gl.enableVertexAttribArray(aUV);
+  gl.uniform3f(uFog, SKY[0], SKY[1], SKY[2]);
+
+  var FACES = [
+    { n: [1, 0, 0], shade: 0.82, v: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] },
+    { n: [-1, 0, 0], shade: 0.82, v: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]] },
+    { n: [0, 1, 0], shade: 1.00, v: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
+    { n: [0, -1, 0], shade: 0.50, v: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+    { n: [0, 0, 1], shade: 0.90, v: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+    { n: [0, 0, -1], shade: 0.72, v: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] }
+  ];
+  var UVS = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+  function pushFace(outV, outI, base, x, y, z, t, face) {
+    var baseColor = COLORS[t];
+    var r = baseColor[0] * face.shade, g = baseColor[1] * face.shade, b = baseColor[2] * face.shade;
+    for (var i = 0; i < 4; i++) {
+      var v = face.v[i];
+      outV.push(x + v[0], y + v[1], z + v[2], r, g, b, UVS[i][0], UVS[i][1]);
+    }
+    outI.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    return base + 4;
+  }
+
+  var solidBuf = gl.createBuffer();
+  var waterBuf = gl.createBuffer();
+  var fallBuf = gl.createBuffer();
+  var solidEbo = gl.createBuffer();
+  var waterEbo = gl.createBuffer();
+  var fallEbo = gl.createBuffer();
+  var solidCount = 0, waterCount = 0, fallCount = 0;
+
+  function uploadVertices(buf, arr) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+  }
+
+  function uploadIndices(buf, arr) {
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(arr), gl.STATIC_DRAW);
+    return arr.length;
+  }
+
+  function rebuildMeshes() {
+    var sv = [], si = [], wv = [], wi = [];
+    var sBase = 0, wBase = 0;
+    for (var y = 0; y < H; y++) {
+      for (var z = 0; z < D; z++) {
+        for (var x = 0; x < W; x++) {
+          var t = grid[IDX(x, y, z)];
+          if (t === AIR) continue;
+          var water = (t === WATER_BLOCK);
+          for (var f = 0; f < 6; f++) {
+            var face = FACES[f];
+            var nb = getBlock(x + face.n[0], y + face.n[1], z + face.n[2]);
+            var visible = water ? (nb === AIR) : (nb === AIR || nb === WATER_BLOCK);
+            if (!visible) continue;
+            if (water) wBase = pushFace(wv, wi, wBase, x, y, z, t, face);
+            else sBase = pushFace(sv, si, sBase, x, y, z, t, face);
           }
-          corners = [];
-          cols = [];
-          shade = face.shade * jitter;
-          for (k = 0; k < 4; k++) {
-            su = (k === 1 || k === 2) ? 1 : 0;
-            sv = (k >= 2) ? 1 : 0;
-            corners.push([
-              x + face.p[0] + face.u[0] * su + face.v[0] * sv,
-              y + face.p[1] + face.u[1] * su + face.v[1] * sv,
-              z + face.p[2] + face.u[2] * su + face.v[2] * sv
-            ]);
-            hex = faceColorHex(PAL[GLASS], face.kind, k);
-            cols.push([((hex >> 16 & 255) / 255) * shade, ((hex >> 8 & 255) / 255) * shade, ((hex & 255) / 255) * shade]);
-          }
-          pushQuad(arr, corners, cols);
         }
       }
     }
+    uploadVertices(solidBuf, sv);
+    uploadVertices(waterBuf, wv);
+    solidCount = uploadIndices(solidEbo, si);
+    waterCount = uploadIndices(waterEbo, wi);
   }
-  glassVerts = arr.length / 8;
-  return new Float32Array(arr);
-}
 
-function buildWater() {
-  var arr = [], y, z, x, f, face, k, corners, cols, shade, base, nx, ny, nz, inside, nb, su, sv;
-  for (y = 0; y < WATER_TOP; y++) {
-    for (z = 0; z < D; z++) {
-      for (x = 0; x < W; x++) {
-        if (world[at(x, y, z)] !== WATER) continue;
-        for (f = 0; f < 6; f++) {
-          face = FACES[f];
-          if (face.n[1] < 0 && y === 0) continue;
-          nx = x + face.n[0]; ny = y + face.n[1]; nz = z + face.n[2];
-          inside = nx >= 0 && nx < W && ny >= 0 && ny < H && nz >= 0 && nz < D;
-          if (inside) {
-            nb = world[at(nx, ny, nz)];
-            if (nb !== AIR) continue;
-          }
-          shade = face.shade * (face.kind === 'top' ? 1.10 : 1.0);
-          base = face.kind === 'top' ? [0.16, 0.52, 0.72] : [0.07, 0.28, 0.46];
-          corners = [];
-          cols = [];
-          for (k = 0; k < 4; k++) {
-            su = (k === 1 || k === 2) ? 1 : 0;
-            sv = (k >= 2) ? 1 : 0;
-            corners.push([
-              x + face.p[0] + face.u[0] * su + face.v[0] * sv,
-              y + face.p[1] + face.u[1] * su + face.v[1] * sv,
-              z + face.p[2] + face.u[2] * su + face.v[2] * sv
-            ]);
-            cols.push([base[0] * shade, base[1] * shade, base[2] * shade]);
-          }
-          pushQuad(arr, corners, cols);
+  rebuildMeshes();
+
+  function mat4Perspective(out, fovy, aspect, near, far) {
+    var f = 1 / Math.tan(fovy / 2);
+    out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+    out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+    out[8] = 0; out[9] = 0; out[10] = (far + near) / (near - far); out[11] = -1;
+    out[12] = 0; out[13] = 0; out[14] = (2 * far * near) / (near - far); out[15] = 0;
+  }
+
+  function mat4LookAt(out, ex, ey, ez, cx, cy, cz) {
+    var zx = ex - cx, zy = ey - cy, zz = ez - cz;
+    var zl = Math.hypot(zx, zy, zz) || 1;
+    zx /= zl; zy /= zl; zz /= zl;
+    var xx = zz, xy = 0, xz = -zx;
+    var xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    var yx = zy * xz - zz * xy;
+    var yy = zz * xx - zx * xz;
+    var yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * ex + xy * ey + xz * ez);
+    out[13] = -(yx * ex + yy * ey + yz * ez);
+    out[14] = -(zx * ex + zy * ey + zz * ez);
+    out[15] = 1;
+  }
+
+  function mat4Mul(out, a, b) {
+    for (var c = 0; c < 4; c++) {
+      for (var r = 0; r < 4; r++) {
+        out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+      }
+    }
+  }
+
+  var proj = new Float32Array(16);
+  var view = new Float32Array(16);
+  var vp = new Float32Array(16);
+
+  var player = { x: 16.5, y: 10, z: 16.5, vy: 0, yaw: 0.7, pitch: -0.02, onGround: false };
+  (function spawn() {
+    var best = null;
+    for (var z = 4; z < D - 4; z++) {
+      for (var x = 4; x < W - 4; x++) {
+        var h = heightAt(x, z);
+        if (h >= 10 && (best === null || Math.abs(x - 16) + Math.abs(z - 16) < best.d)) {
+          best = { x: x, z: z, h: h, d: Math.abs(x - 16) + Math.abs(z - 16) };
         }
       }
     }
-  }
-  waterVerts = arr.length / 8;
-  return new Float32Array(arr);
-}
-
-// wireframe cube outline for the targeted block
-(function buildLines() {
-  var s = 0.507, c = 0.5, dark = [0.05, 0.14, 0.22], arr = [];
-  var v = [];
-  var i, j, k;
-  for (i = 0; i < 8; i++) {
-    v.push([c + (i & 1 ? s : -s), c + (i & 2 ? s : -s), c + (i & 4 ? s : -s)]);
-  }
-  var edges = [[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]];
-  for (i = 0; i < edges.length; i++) {
-    for (j = 0; j < 2; j++) {
-      k = edges[i][j];
-      arr.push(v[k][0], v[k][1], v[k][2], dark[0], dark[1], dark[2], 0, 0);
+    if (best) {
+      player.x = best.x + 0.5;
+      player.z = best.z + 0.5;
+      player.y = best.h + 0.02;
     }
+  })();
+
+  var keys = {};
+  var locked = false;
+  var handEl = document.getElementById("hand");
+  var massEl = document.getElementById("mass");
+  var hintEl = document.getElementById("hint");
+
+  var hotbarEl = document.getElementById("hotbar");
+  var slots = [];
+  for (var si = 1; si <= 5; si++) {
+    var d = document.createElement("div");
+    d.className = "slot" + (si === selected ? " sel" : "");
+    var sw = document.createElement("div");
+    sw.className = "sw";
+    var c = COLORS[si];
+    sw.style.background = "rgb(" + Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," + Math.round(c[2] * 255) + ")";
+    var k = document.createElement("span");
+    k.className = "k";
+    k.textContent = String(si);
+    d.appendChild(sw);
+    d.appendChild(k);
+    hotbarEl.appendChild(d);
+    slots.push(d);
   }
-  lineVerts = 24;
-  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
-})();
 
-function upload(buffer, data) {
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-}
-function rebuild() {
-  upload(solidBuf, buildSolid());
-  upload(glassBuf, buildGlass());
-  upload(waterBuf, buildWater());
-
-  var solid = countSolid() + falling.length;   // blocks in mid-air are still matter
-  massEl.textContent = 'WORLD MASS ' + ((solid / initialSolid) * 100).toFixed(2) + '%';
-  handEl.textContent = 'IN HAND ' + hand;
-}
-
-/* --------------------------- mass bookkeeping ----------------------- */
-function countSolid() {
-  var n = 0, b, i;
-  for (i = 0; i < world.length; i++) {
-    b = world[i];
-    if (b !== AIR && b !== WATER) n++;
+  function updateHUD() {
+    var n = countBlocks() + falling.length;
+    var pct = initialMass > 0 ? (n / initialMass) * 100 : 0;
+    var inHand = 0;
+    for (var k = 1; k <= 5; k++) inHand += hand[k] || 0;
+    massEl.textContent = "WORLD MASS " + pct.toFixed(2) + "%";
+    handEl.textContent = "IN HAND " + inHand;
   }
-  return n;
-}
-var initialSolid = countSolid();
-var hand = 0;
-var selected = 0;
 
-var massEl = document.getElementById('mass');
-var handEl = document.getElementById('hand');
-var hintEl = document.getElementById('hint');
+  function selectSlot(n) {
+    if (n < 1 || n > 5) return;
+    selected = n;
+    for (var i = 0; i < slots.length; i++) slots[i].className = "slot" + (i + 1 === n ? " sel" : "");
+    updateHUD();
+  }
 
-/* ------------------------------ camera ------------------------------ */
-var EYE_H = 1.62, P_HEIGHT = 1.78, P_RADIUS = 0.3;
-var player = { x: W / 2 + 0.5, y: 0, z: D / 2 + 0.5, vy: 0, onGround: false };
-var yaw = 0, pitch = -0.12;
+  var falling = [];
 
-(function spawn() {
-  var best = null, r, dz, dx, x, z, h;
-  for (r = 0; r < 12 && !best; r++) {
-    for (dz = -r; dz <= r && !best; dz++) {
-      for (dx = -r; dx <= r && !best; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-        x = Math.floor(W / 2 + dx); z = Math.floor(D / 2 + dz);
-        if (x < 2 || x >= W - 2 || z < 2 || z >= D - 2) continue;
-        h = heightAt(x, z);
-        if (h - 1 >= WATER_TOP + 1) best = { x: x, z: z, h: h };
+  function isSolidCell(x, y, z) {
+    return isSolidType(getBlock(x, y, z));
+  }
+
+  function boxCollides(px, py, pz) {
+    var minX = Math.floor(px - PLAYER_RADIUS), maxX = Math.floor(px + PLAYER_RADIUS);
+    var minY = Math.floor(py), maxY = Math.floor(py + PLAYER_HEIGHT);
+    var minZ = Math.floor(pz - PLAYER_RADIUS), maxZ = Math.floor(pz + PLAYER_RADIUS);
+    for (var y = minY; y <= maxY; y++) {
+      for (var z = minZ; z <= maxZ; z++) {
+        for (var x = minX; x <= maxX; x++) {
+          if (!isSolidCell(x, y, z)) continue;
+          if (x + 1 > px - PLAYER_RADIUS && x < px + PLAYER_RADIUS &&
+              y + 1 > py && y < py + PLAYER_HEIGHT &&
+              z + 1 > pz - PLAYER_RADIUS && z < pz + PLAYER_RADIUS) {
+            return true;
+          }
+        }
       }
     }
+    return false;
   }
-  if (!best) best = { x: W / 2, z: D / 2, h: heightAt(W / 2, D / 2) };
-  player.x = best.x + 0.5;
-  player.z = best.z + 0.5;
-  player.y = best.h + 0.05;
-})();
 
-/* ------------------------------ input ------------------------------- */
-var keys = Object.create(null);
-window.addEventListener('keydown', function (e) {
-  keys[e.code] = true;
-  if (e.code === 'Space' || e.code.indexOf('Arrow') === 0) e.preventDefault();
-  var n = parseInt(e.key, 10);
-  if (n >= 1 && n <= 5) { selected = n - 1; paintBar(); }
-});
-window.addEventListener('keyup', function (e) { keys[e.code] = false; });
-window.addEventListener('blur', function () { for (var k in keys) keys[k] = false; });
-
-var locked = false, skipMove = true;
-var SENS = 0.0023;
-
-function requestLock() {
-  var p = canvas.requestPointerLock ? canvas.requestPointerLock() : null;
-  if (p && typeof p.catch === 'function') p.catch(function () {});
-}
-canvas.addEventListener('mousedown', function (e) {
-  if (!locked) requestLock();          // first click grabs the mouse, game is already running
-  if (e.button === 0) mine();
-  else if (e.button === 2) place();
-});
-canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-
-document.addEventListener('pointerlockchange', function () {
-  locked = document.pointerLockElement === canvas;
-  skipMove = true;
-  hintEl.classList.toggle('off', locked);
-});
-document.addEventListener('pointerlockerror', function () { locked = false; });
-document.addEventListener('mousemove', function (e) {
-  if (!locked) return;
-  if (skipMove) { skipMove = false; return; }   // first delta after capture can jump wildly
-  var mx = Math.max(-60, Math.min(60, e.movementX || 0));
-  var my = Math.max(-60, Math.min(60, e.movementY || 0));
-  yaw -= mx * SENS;
-  pitch -= my * SENS;
-  clampPitch();
-});
-function clampPitch() {
-  var lim = Math.PI / 2 - 0.02;
-  if (pitch > lim) pitch = lim;
-  if (pitch < -lim) pitch = -lim;
-}
-
-/* ------------------------------ physics ----------------------------- */
-function collides(px, py, pz) {
-  var x0 = Math.floor(px - P_RADIUS), x1 = Math.floor(px + P_RADIUS - EPS);
-  var y0 = Math.floor(py),            y1 = Math.floor(py + P_HEIGHT - EPS);
-  var z0 = Math.floor(pz - P_RADIUS), z1 = Math.floor(pz + P_RADIUS - EPS);
-  var x, y, z;
-  for (y = y0; y <= y1; y++)
-    for (z = z0; z <= z1; z++)
-      for (x = x0; x <= x1; x++)
-        if (solidBlock(x, y, z)) return true;
-  return false;
-}
-function moveAxis(axis, delta) {
-  if (!delta) return false;
-  var steps = Math.max(1, Math.ceil(Math.abs(delta) / 0.12));
-  var d = delta / steps, i;
-  for (i = 0; i < steps; i++) {
-    if (axis === 'x') player.x += d; else if (axis === 'y') player.y += d; else player.z += d;
-    if (collides(player.x, player.y, player.z)) {
-      if (axis === 'x') player.x -= d; else if (axis === 'y') player.y -= d; else player.z -= d;
-      return true;
+  function boxHasWater(px, py, pz) {
+    var minX = Math.floor(px - PLAYER_RADIUS), maxX = Math.floor(px + PLAYER_RADIUS);
+    var minY = Math.floor(py), maxY = Math.floor(py + PLAYER_HEIGHT);
+    var minZ = Math.floor(pz - PLAYER_RADIUS), maxZ = Math.floor(pz + PLAYER_RADIUS);
+    for (var y = minY; y <= maxY; y++) {
+      for (var z = minZ; z <= maxZ; z++) {
+        for (var x = minX; x <= maxX; x++) {
+          if (getBlock(x, y, z) === WATER_BLOCK) return true;
+        }
+      }
     }
+    return false;
   }
-  return false;
-}
-function waterAt(x, y, z) {
-  var bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
-  if (bx < 0 || bx >= W || by < 0 || by >= H || bz < 0 || bz >= D) return false;
-  return world[at(bx, by, bz)] === WATER;
-}
 
-/* ------------------------------ raycast ----------------------------- */
-function eyeX() { return player.x; }
-function eyeY() { return player.y + EYE_H; }
-function eyeZ() { return player.z; }
+  function updatePlayer(dt) {
+    var inWater = boxHasWater(player.x, player.y, player.z);
+    var fwd = 0, strafe = 0;
+    if (keys["KeyW"]) fwd += 1;
+    if (keys["KeyS"]) fwd -= 1;
+    if (keys["KeyD"]) strafe += 1;
+    if (keys["KeyA"]) strafe -= 1;
+    var len = Math.hypot(fwd, strafe);
+    if (len > 0) {
+      fwd /= len;
+      strafe /= len;
+      var sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+      var dx = (-sin * fwd + cos * strafe) * MOVE_SPEED * dt;
+      var dz = (-cos * fwd - sin * strafe) * MOVE_SPEED * dt;
+      if (!boxCollides(player.x + dx, player.y, player.z)) player.x += dx;
+      if (!boxCollides(player.x, player.y, player.z + dz)) player.z += dz;
+    }
 
-function lookDir() {
-  var cp = Math.cos(pitch);
-  return [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
-}
+    var grav = inWater ? 5.5 : GRAVITY;
+    player.vy -= grav * dt;
+    if (inWater) {
+      if (player.vy < -3) player.vy = -3;
+      if (keys["Space"]) player.vy = 4.2;
+    } else if (keys["Space"] && player.onGround) {
+      player.vy = JUMP_SPEED;
+      player.onGround = false;
+    }
 
-var REACH = 7;
-function raycast(ox, oy, oz, dx, dy, dz, maxDist) {
-  var x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
-  if (solidBlock(x, y, z)) return null;
-
-  var stepX = dx > 0 ? 1 : -1, stepY = dy > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
-  var dX = dx !== 0 ? Math.abs(1 / dx) : Infinity;
-  var dY = dy !== 0 ? Math.abs(1 / dy) : Infinity;
-  var dZ = dz !== 0 ? Math.abs(1 / dz) : Infinity;
-  var tMaxX = dx !== 0 ? (dx > 0 ? (x + 1 - ox) : (ox - x)) * dX : Infinity;
-  var tMaxY = dy !== 0 ? (dy > 0 ? (y + 1 - oy) : (oy - y)) * dY : Infinity;
-  var tMaxZ = dz !== 0 ? (dz > 0 ? (z + 1 - oz) : (oz - z)) * dZ : Infinity;
-
-  var nx = 0, ny = 0, nz = 0, i, b;
-  for (i = 0; i < 256; i++) {
-    if (tMaxX < tMaxY && tMaxX < tMaxZ) {
-      if (tMaxX > maxDist) return null;
-      x += stepX; tMaxX += dX; nx = -stepX; ny = 0; nz = 0;
-    } else if (tMaxY < tMaxZ) {
-      if (tMaxY > maxDist) return null;
-      y += stepY; tMaxY += dY; nx = 0; ny = -stepY; nz = 0;
+    var ny = player.y + player.vy * dt;
+    if (ny < 0) {
+      ny = 0;
+      player.vy = 0;
+      player.onGround = true;
+    }
+    if (boxCollides(player.x, ny, player.z)) {
+      if (player.vy < 0) {
+        var snapped = Math.floor(ny) + 1;
+        if (!boxCollides(player.x, snapped, player.z)) {
+          player.y = snapped;
+        }
+        player.onGround = true;
+      }
+      player.vy = 0;
     } else {
-      if (tMaxZ > maxDist) return null;
-      z += stepZ; tMaxZ += dZ; nx = 0; ny = 0; nz = -stepZ;
+      player.y = ny;
     }
-    if (x < 0 || x >= W || y < 0 || y >= H || z < 0 || z >= D) return null;
-    b = world[at(x, y, z)];
-    if (b !== AIR && b !== WATER) return { x: x, y: y, z: z, nx: nx, ny: ny, nz: nz };
-  }
-  return null;
-}
-function target() {
-  var d = lookDir();
-  return raycast(eyeX(), eyeY(), eyeZ(), d[0], d[1], d[2], REACH);
-}
 
-/* --------------------------- mine and place ------------------------- */
-function mine() {
-  var hit = target();
-  if (!hit) return;
-  world[at(hit.x, hit.y, hit.z)] = AIR;
-  hand += 1;                       // the block leaves the world and enters your hand
-  rebuild();
-}
-function place() {
-  if (hand <= 0) return;
-  var hit = target();
-  if (!hit) return;
-  var x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
-  if (x < 0 || x >= W || y < 0 || y >= H || z < 0 || z >= D) return;
-  var t = world[at(x, y, z)];
-  if (t !== AIR && t !== WATER) return;
+    if (!boxCollides(player.x, player.y - 0.02, player.z) && player.y <= 0.001) player.onGround = true;
+    if (!boxCollides(player.x, player.y - 0.02, player.z)) player.onGround = player.y <= 0.001 ? true : false;
 
-  // never seal yourself inside a block
-  if (player.x + P_RADIUS > x && player.x - P_RADIUS < x + 1 &&
-      player.y + P_HEIGHT > y && player.y < y + 1 &&
-      player.z + P_RADIUS > z && player.z - P_RADIUS < z + 1) return;
-
-  world[at(x, y, z)] = PICKABLE[selected];
-  hand -= 1;                       // the block leaves your hand and enters the world
-  rebuild();
-}
-
-/* ------------------------ support and falling ----------------------- */
-// Every FALL_TICK seconds the world is flood filled from the floor: anything
-// solid that the fill cannot reach has nothing holding it up, so it drops.
-var FALL_TICK = 0.5;      // seconds between checks
-var FALL_STEP = 0.12;     // seconds for a block to fall one cell
-var fallClock = 0;
-var supported = new Uint8Array(W * H * D);
-var bfsQueue = new Int32Array(W * H * D);
-var falling = [];
-
-function isSolidType(b) { return b !== AIR && b !== WATER; }
-function occupied(x, y, z) {
-  if (y < 0) return true;
-  if (y >= H) return false;
-  var b = world[at(x, y, z)];
-  return b !== AIR && b !== WATER;
-}
-
-function checkSupport() {
-  var i, x, y, z, head = 0, tail = 0, up, dn;
-  supported.fill(0);
-
-  // every solid block sitting on the floor of the world is grounded
-  for (z = 0; z < D; z++) {
-    for (x = 0; x < W; x++) {
-      i = at(x, 0, z);
-      if (isSolidType(world[i])) { supported[i] = 1; bfsQueue[tail++] = i; }
-    }
+    if (player.y < 0) player.y = 0;
   }
 
-  while (head < tail) {
-    i = bfsQueue[head++];
-    x = i % W;
-    z = ((i - x) / W) % D;
-    y = Math.floor(i / (W * D));
-    if (x > 0 && !supported[i - 1] && isSolidType(world[i - 1])) { supported[i - 1] = 1; bfsQueue[tail++] = i - 1; }
-    if (x < W - 1 && !supported[i + 1] && isSolidType(world[i + 1])) { supported[i + 1] = 1; bfsQueue[tail++] = i + 1; }
-    if (z > 0 && !supported[i - W] && isSolidType(world[i - W])) { supported[i - W] = 1; bfsQueue[tail++] = i - W; }
-    if (z < D - 1 && !supported[i + W] && isSolidType(world[i + W])) { supported[i + W] = 1; bfsQueue[tail++] = i + W; }
-    if (y < H - 1) {
-      up = i + W * D;
-      if (!supported[up] && isSolidType(world[up])) { supported[up] = 1; bfsQueue[tail++] = up; }
-    }
-    if (y > 0) {
-      dn = i - W * D;
-      if (!supported[dn] && isSolidType(world[dn])) { supported[dn] = 1; bfsQueue[tail++] = dn; }
-    }
+  function lookDir() {
+    var cp = Math.cos(player.pitch);
+    return {
+      x: -Math.sin(player.yaw) * cp,
+      y: Math.sin(player.pitch),
+      z: -Math.cos(player.yaw) * cp
+    };
   }
-}
 
-function startFalls() {
-  var i, x, y, z, removed = false;
-  for (i = 0; i < world.length; i++) {
-    if (!isSolidType(world[i]) || supported[i]) continue;
-    x = i % W;
-    z = ((i - x) / W) % D;
-    y = Math.floor(i / (W * D));
-    falling.push({ type: world[i], x: x, y: y, cell: y, fy: y, z: z });
-    world[i] = AIR;
-    removed = true;
-  }
-  if (removed) rebuild();
-}
-
-function updateFalling(dt) {
-  var landedAny = false, i, f, below, done;
-  for (i = falling.length - 1; i >= 0; i--) {
-    f = falling[i];
-    f.fy -= dt / FALL_STEP;
-    done = false;
-    while (f.fy <= f.cell - 1) {
-      below = f.cell - 1;
-      if (below < 0 || occupied(f.x, below, f.z)) { f.fy = f.cell; done = true; break; }
-      f.cell = below;
+  function raycast(maxDist) {
+    var ox = player.x, oy = player.y + EYE_HEIGHT, oz = player.z;
+    var d = lookDir();
+    var x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+    var stepX = d.x > 0 ? 1 : -1;
+    var stepY = d.y > 0 ? 1 : -1;
+    var stepZ = d.z > 0 ? 1 : -1;
+    var tDeltaX = d.x === 0 ? Infinity : Math.abs(1 / d.x);
+    var tDeltaY = d.y === 0 ? Infinity : Math.abs(1 / d.y);
+    var tDeltaZ = d.z === 0 ? Infinity : Math.abs(1 / d.z);
+    var tMaxX = d.x === 0 ? Infinity : (d.x > 0 ? (x + 1 - ox) / d.x : (ox - x) / -d.x);
+    var tMaxY = d.y === 0 ? Infinity : (d.y > 0 ? (y + 1 - oy) / d.y : (oy - y) / -d.y);
+    var tMaxZ = d.z === 0 ? Infinity : (d.z > 0 ? (z + 1 - oz) / d.z : (oz - z) / -d.z);
+    var nx = 0, ny = 0, nz = 0;
+    for (var i = 0; i < 80; i++) {
+      if (x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D) {
+        var t = grid[IDX(x, y, z)];
+        if (t !== AIR) return { x: x, y: y, z: z, nx: nx, ny: ny, nz: nz, type: t };
+      }
+      var travel = Math.min(tMaxX, Math.min(tMaxY, tMaxZ));
+      if (travel > maxDist) return null;
+      if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+        x += stepX; tMaxX += tDeltaX; nx = -stepX; ny = 0; nz = 0;
+      } else if (tMaxY < tMaxZ) {
+        y += stepY; tMaxY += tDeltaY; nx = 0; ny = -stepY; nz = 0;
+      } else {
+        z += stepZ; tMaxZ += tDeltaZ; nx = 0; ny = 0; nz = -stepZ;
+      }
     }
-    if (done) {
-      world[at(f.x, f.cell, f.z)] = f.type;
-      falling.splice(i, 1);
-      landedAny = true;
+    return null;
+  }
+
+  function digBlock() {
+    var hit = raycast(6);
+    if (!hit) return;
+    grid[IDX(hit.x, hit.y, hit.z)] = AIR;
+    hand[hit.type] = (hand[hit.type] || 0) + 1;
+    rebuildMeshes();
+    updateHUD();
+  }
+
+  function cellIntersectsPlayer(x, y, z) {
+    return x + 1 > player.x - PLAYER_RADIUS && x < player.x + PLAYER_RADIUS &&
+           y + 1 > player.y && y < player.y + PLAYER_HEIGHT &&
+           z + 1 > player.z - PLAYER_RADIUS && z < player.z + PLAYER_RADIUS;
+  }
+
+  function placeBlock() {
+    if (hand[selected] <= 0) return;
+    var hit = raycast(6);
+    if (!hit) return;
+    var x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
+    if (!inBounds(x, y, z)) return;
+    if (getBlock(x, y, z) !== AIR) return;
+    if (cellIntersectsPlayer(x, y, z)) return;
+    grid[IDX(x, y, z)] = selected;
+    hand[selected]--;
+    rebuildMeshes();
+    updateHUD();
+  }
+
+  function computeSupported() {
+    var supported = new Uint8Array(grid.length);
+    var stack = [];
+    for (var z = 0; z < D; z++) {
+      for (var x = 0; x < W; x++) {
+        var i = IDX(x, 0, z);
+        if (isSolidType(grid[i])) {
+          supported[i] = 1;
+          stack.push(i);
+        }
+      }
+    }
+    var dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    while (stack.length) {
+      var i2 = stack.pop();
+      var y = Math.floor(i2 / (W * D));
+      var rem = i2 % (W * D);
+      var z2 = Math.floor(rem / W);
+      var x2 = rem % W;
+      for (var k = 0; k < 6; k++) {
+        var nx = x2 + dirs[k][0], ny = y + dirs[k][1], nz = z2 + dirs[k][2];
+        if (!inBounds(nx, ny, nz)) continue;
+        var ni = IDX(nx, ny, nz);
+        if (!supported[ni] && isSolidType(grid[ni])) {
+          supported[ni] = 1;
+          stack.push(ni);
+        }
+      }
+    }
+    return supported;
+  }
+
+  function supportTick() {
+    var supported = computeSupported();
+    var reserved = {};
+    var moves = [];
+    for (var z = 0; z < D; z++) {
+      for (var x = 0; x < W; x++) {
+        var column = [];
+        for (var y = 0; y < H; y++) {
+          var i = IDX(x, y, z);
+          if (isSolidType(grid[i]) && !supported[i]) column.push(y);
+        }
+        for (var c = 0; c < column.length; c++) {
+          var yc = column[c];
+          var floor = -1;
+          for (var cy = yc - 1; cy >= 0; cy--) {
+            var ci = IDX(x, cy, z);
+            if (supported[ci] || reserved[ci]) { floor = cy; break; }
+          }
+          var toY = floor + 1;
+          if (toY === yc) continue;
+          reserved[IDX(x, toY, z)] = true;
+          moves.push({ x: x, y: yc, z: z, toY: toY, type: grid[IDX(x, yc, z)] });
+        }
+      }
+    }
+    if (moves.length === 0) return;
+    for (var m = 0; m < moves.length; m++) {
+      var mv = moves[m];
+      grid[IDX(mv.x, mv.y, mv.z)] = AIR;
+    }
+    var now = performance.now();
+    for (var n = 0; n < moves.length; n++) {
+      var mm = moves[n];
+      falling.push({ x: mm.x, fromY: mm.y, toY: mm.toY, z: mm.z, type: mm.type, t0: now });
+    }
+    rebuildMeshes();
+    updateHUD();
+  }
+
+  function commitFalling(now) {
+    var changed = false;
+    for (var k = falling.length - 1; k >= 0; k--) {
+      var f = falling[k];
+      if (now - f.t0 < FALL_MS) continue;
+      var di = IDX(f.x, f.toY, f.z);
+      if (grid[di] === AIR || grid[di] === WATER_BLOCK) {
+        if (grid[di] === WATER_BLOCK) {
+          var si = IDX(f.x, f.fromY, f.z);
+          if (grid[si] === AIR) grid[si] = WATER_BLOCK;
+        }
+        grid[di] = f.type;
+      } else {
+        var si2 = IDX(f.x, f.fromY, f.z);
+        if (grid[si2] === AIR) {
+          grid[si2] = f.type;
+        } else {
+          hand[f.type] = (hand[f.type] || 0) + 1;
+        }
+      }
+      falling.splice(k, 1);
+      changed = true;
+    }
+    if (changed) {
+      rebuildMeshes();
+      updateHUD();
     }
   }
-  if (landedAny) rebuild();
-}
 
-// one cube of the given block type, at any (possibly fractional) height
-function appendCube(arr, type, bx, by, bz) {
-  var pal = PAL[type], f, k, face, corners, cols, su, sv, hex, s;
-  for (f = 0; f < 6; f++) {
-    face = FACES[f];
-    corners = [];
-    cols = [];
-    for (k = 0; k < 4; k++) {
-      su = (k === 1 || k === 2) ? 1 : 0;
-      sv = (k >= 2) ? 1 : 0;
-      corners.push([
-        bx + face.p[0] + face.u[0] * su + face.v[0] * sv,
-        by + face.p[1] + face.u[1] * su + face.v[1] * sv,
-        bz + face.p[2] + face.u[2] * su + face.v[2] * sv
-      ]);
-      hex = faceColorHex(pal, face.kind, k);
-      s = face.shade;
-      cols.push([((hex >> 16 & 255) / 255) * s, ((hex >> 8 & 255) / 255) * s, ((hex & 255) / 255) * s]);
+  function rebuildFalling(now) {
+    var fv = [], fi = [], base = 0;
+    for (var i = 0; i < falling.length; i++) {
+      var f = falling[i];
+      var t = Math.min(1, (now - f.t0) / FALL_MS);
+      var e = t * t;
+      var y = f.fromY + (f.toY - f.fromY) * e;
+      for (var k = 0; k < 6; k++) base = pushFace(fv, fi, base, f.x, y, f.z, f.type, FACES[k]);
     }
-    pushQuad(arr, corners, cols);
+    uploadVertices(fallBuf, fv);
+    fallCount = uploadIndices(fallEbo, fi);
   }
-}
 
-/* ----------------------------- hotbar ------------------------------- */
-var barEl = document.getElementById('bar');
-(function buildBar() {
-  var i, slot;
-  for (i = 0; i < 5; i++) {
-    slot = document.createElement('div');
-    slot.className = 'slot';
-    slot.innerHTML = '<div class="swatch" style="background:' + PICK_SWATCH[i] + '"></div>' + (i + 1) + ' ' + PICK_NAMES[i];
-    barEl.appendChild(slot);
+  function drawMesh(buf, ebo, count, outline, alpha) {
+    if (count === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 32, 0);
+    gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 32, 12);
+    gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 32, 24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+    gl.uniform1f(uOutline, outline);
+    gl.uniform1f(uAlpha, alpha);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
+
+  function draw(now) {
+    var w = canvas.clientWidth | 0, h = canvas.clientHeight | 0;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(SKY[0], SKY[1], SKY[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    var eyeX = player.x, eyeY = player.y + EYE_HEIGHT, eyeZ = player.z;
+    var d = lookDir();
+    mat4Perspective(proj, Math.PI / 2.6, canvas.width / Math.max(1, canvas.height), 0.1, 120);
+    mat4LookAt(view, eyeX, eyeY, eyeZ, eyeX + d.x, eyeY + d.y, eyeZ + d.z);
+    mat4Mul(vp, proj, view);
+
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(uVP, false, vp);
+    gl.uniform3f(uCam, eyeX, eyeY, eyeZ);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+
+    drawMesh(solidBuf, solidEbo, solidCount, 1, 1);
+    drawMesh(fallBuf, fallEbo, fallCount, 1, 1);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    drawMesh(waterBuf, waterEbo, waterCount, 0, 0.55);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  var last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    updatePlayer(dt);
+    commitFalling(now);
+    rebuildFalling(now);
+    draw(now);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    keys[e.code] = true;
+    if (e.code === "Space") e.preventDefault();
+    if (e.code.indexOf("Digit") === 0) {
+      selectSlot(parseInt(e.code.slice(5), 10));
+    }
+  });
+  document.addEventListener("keyup", function (e) { keys[e.code] = false; });
+  document.addEventListener("mousemove", function (e) {
+    if (!locked) return;
+    player.yaw -= e.movementX * 0.0022;
+    player.pitch -= e.movementY * 0.0022;
+    if (player.pitch > 1.45) player.pitch = 1.45;
+    if (player.pitch < -1.45) player.pitch = -1.45;
+  });
+  canvas.addEventListener("click", function () {
+    if (!locked && canvas.requestPointerLock) {
+      try {
+        var r = canvas.requestPointerLock();
+        if (r && r.catch) r.catch(function () {});
+      } catch (err) {
+        /* pointer lock unavailable */
+      }
+    }
+  });
+  document.addEventListener("pointerlockchange", function () {
+    locked = document.pointerLockElement === canvas;
+    hintEl.style.display = locked ? "none" : "block";
+  });
+  canvas.addEventListener("mousedown", function (e) {
+    if (!locked) return;
+    if (e.button === 0) digBlock();
+    else if (e.button === 2) placeBlock();
+  });
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  window.addEventListener("resize", function () { last = performance.now(); });
+
+  setInterval(supportTick, 500);
+  updateHUD();
+  requestAnimationFrame(frame);
 })();
-function paintBar() {
-  var i, kids = barEl.children;
-  for (i = 0; i < kids.length; i++) {
-    if (i === selected) kids[i].classList.add('on'); else kids[i].classList.remove('on');
-  }
-}
-paintBar();
-
-/* ------------------------- matrix helpers --------------------------- */
-// column-major 4x4, the layout WebGL expects
-var mvp = new Float32Array(16);
-var proj = new Float32Array(16);
-var view = new Float32Array(16);
-var tmp = new Float32Array(16);
-
-function perspective(out, fovy, aspect, near, far) {
-  var f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
-  out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
-  out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
-  out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
-  out[12] = 0; out[13] = 0; out[14] = 2 * far * near * nf; out[15] = 0;
-}
-function multiply(out, a, b) {
-  var i, j, s, o = 0;
-  for (j = 0; j < 4; j++) {
-    for (i = 0; i < 4; i++) {
-      s = a[i] * b[j * 4] + a[i + 4] * b[j * 4 + 1] + a[i + 8] * b[j * 4 + 2] + a[i + 12] * b[j * 4 + 3];
-      tmp[o + i] = s;
-    }
-    o += 4;
-  }
-  for (i = 0; i < 16; i++) out[i] = tmp[i];
-}
-function viewMatrix(out, ex, ey, ez, fx, fy, fz) {
-  // right and up basis from the forward vector
-  var rx = -fz, ry = 0, rz = fx;          // cross(worldUp, forward) with worldUp = (0,1,0)
-  var rl = Math.hypot(rx, ry, rz);
-  rx /= rl; ry /= rl; rz /= rl;
-  var ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;  // cross(r, f)
-  out[0] = rx; out[1] = ux; out[2] = -fx; out[3] = 0;
-  out[4] = ry; out[5] = uy; out[6] = -fy; out[7] = 0;
-  out[8] = rz; out[9] = uz; out[10] = -fz; out[11] = 0;
-  out[12] = -(rx * ex + ry * ey + rz * ez);
-  out[13] = -(ux * ex + uy * ey + uz * ez);
-  out[14] = (fx * ex + fy * ey + fz * ez);
-  out[15] = 1;
-}
-
-/* ------------------------------ resize ------------------------------ */
-function resize() {
-  var dpr = Math.min(window.devicePixelRatio || 1, 2);
-  var w = Math.max(1, Math.floor(window.innerWidth * dpr));
-  var h = Math.max(1, Math.floor(window.innerHeight * dpr));
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  perspective(proj, 75 * Math.PI / 180, canvas.width / canvas.height, 0.06, 220);
-}
-window.addEventListener('resize', resize);
-resize();
-
-/* ------------------------------ update ------------------------------ */
-var GRAVITY = 28, JUMP = 8.4, SPEED = 5.2, SWIM = 2.6;
-var highlight = null;
-
-function update(dt) {
-  var lookSpeed = 2.1;
-  if (keys['ArrowLeft']) yaw += lookSpeed * dt;
-  if (keys['ArrowRight']) yaw -= lookSpeed * dt;
-  if (keys['ArrowUp']) pitch += lookSpeed *
+</script>
+</body>
+</html>
